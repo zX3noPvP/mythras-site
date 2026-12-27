@@ -193,6 +193,8 @@ SETTINGS = dict(
     system_channel="welcome",            # "X joined" messages
     afk_channel="afk",
     afk_timeout=900,
+    rules_channel="rules",               # Community servers only
+    updates_channel="modlog",            # Community servers only: where Discord sends its notices for admins
 )
 
 # ---- messages posted once in empty channels. {#key} = channel mention, {@key} = role mention ----
@@ -541,6 +543,15 @@ def post_guidelines(d, g, roles, channels, created, apply):
         print(f"   + {key}")
 
 
+def load_profile(name):
+    """Swaps ROLES, LAYOUT, MESSAGES, GUIDELINES, FORUM_TAGS and SETTINGS with the ones of tools/discord_<name>.py."""
+    import importlib
+    profile = importlib.import_module(f"discord_{name}")
+    for item in ("ROLES", "LAYOUT", "MESSAGES", "GUIDELINES", "FORUM_TAGS", "SETTINGS"):
+        globals()[item] = getattr(profile, item)
+    return getattr(profile, "TITLE", name)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Build the Mythras Discord server")
     ap.add_argument("guild", help="server ID (right click on the server icon -> Copy Server ID)")
@@ -553,7 +564,10 @@ def main():
                          "server settings are left as they are")
     ap.add_argument("--no-messages", action="store_true", help="don't post welcome/rules/FAQ messages")
     ap.add_argument("--out", default="discord-ids.properties", help="file for the license.properties lines")
+    ap.add_argument("--profile", default="", help="another server layout, e.g. studio = tools/discord_studio.py")
     args = ap.parse_args()
+    if args.profile:
+        print(f"Profile: {load_profile(args.profile)}")
 
     token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
     if not token:
@@ -721,18 +735,28 @@ def main():
         post_guidelines(d, g, roles, channels, created, args.apply)
 
     # ---- server settings ----
-    s = {k: v for k, v in SETTINGS.items() if k not in ("system_channel", "afk_channel")}
+    names = ("system_channel", "afk_channel", "rules_channel", "updates_channel")
+    s = {k: v for k, v in SETTINGS.items() if k not in names}
     s["system_channel_id"] = channels[SETTINGS["system_channel"]]["id"]
     s["afk_channel_id"] = channels[SETTINGS["afk_channel"]]["id"]
     if community:
-        s["rules_channel_id"] = channels["rules"]["id"]
-        s["public_updates_channel_id"] = channels["modlog"]["id"]
+        s["rules_channel_id"] = channels[SETTINGS["rules_channel"]]["id"]
+        s["public_updates_channel_id"] = channels[SETTINGS["updates_channel"]]["id"]
     if args.add_missing:
         print("\nSettings: left as they are")
     else:
         if args.apply:
             d.call("PATCH", f"/guilds/{g}", s)
         print("\nSettings: verification medium, media filter for everyone, notifications only @mentions, AFK 15 min")
+
+    if args.apply:
+        bots = next((r["name"] for r in ROLES if r["key"] == "bots"), "Bots")
+        print(f"\nDone. Give yourself {ROLES[0]['name']} and other bots {bots}.")
+        if not community:
+            print("Tip: Server Settings -> Enable Community, then run again: announcements become real news "
+                  "channels and #rules becomes the rules channel.")
+    if "licenselog" not in channels or "pro" not in roles:
+        return  # not the Mythras layout: no license server IDs
 
     # ---- IDs for the license server ----
     lines = [
@@ -746,10 +770,6 @@ def main():
         with open(args.out, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         print(f"   (saved in {args.out})")
-        print(f"\nDone. Give yourself {ROLES[0]['name']} and other bots {ROLES[4]['name']}.")
-        if not community:
-            print("Tip: Server Settings -> Enable Community, then run again: announcements become real news "
-                  "channels and #rules becomes the rules channel.")
 
 
 if __name__ == "__main__":
