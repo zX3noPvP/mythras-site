@@ -13,7 +13,14 @@
         </div>
         <dl class="server-meta">
           <div><dt>{{ _("Players") }}</dt><dd>{{ s.players or 0 }}/{{ s.maxPlayers or 0 }}</dd></div>
-          {% if s.tps is not none and s.tps >= 0 %}<div><dt>TPS</dt><dd>{{ '%.1f'|format(s.tps) }}</dd></div>{% endif %}
+          {% set tps, mspt, used, max_ram, checks = metric(s.tps), metric(s.mspt), metric(s.ramUsed), metric(s.ramMax), metric(s.checks) %}
+          <div><dt>TPS</dt><dd>{{ '%.1f'|format(tps) if tps is not none else '—' }}</dd></div>
+          <div><dt>MSPT</dt><dd class="mono {{ s.mspt|mspt_level }}">{{ '%.2f ms'|format(mspt) if mspt is not none else '—' }}</dd></div>
+          <div><dt>{{ _("Uptime") }}</dt><dd>{{ s.uptime|uptime }}</dd></div>
+          <div class="server-ram"><dt>RAM</dt><dd>{% if used is none %}—{% elif max_ram %}{{ used|int }} / {{ max_ram|int }} MB
+            {% set pct = [100, (used * 100 / max_ram)|round|int]|min %}<span class="bar-track ram-bar" role="img" aria-label="{{ pct }}%"><span class="bar-fill {% if pct >= 90 %}is-bad{% elif pct >= 75 %}is-warn{% endif %}" style="width: {{ pct }}%"></span></span>
+            {%- else %}{{ used|int }} MB{% endif %}</dd></div>
+          <div><dt>{{ _("Checks active") }}</dt><dd>{{ checks|int if checks is not none else '—' }}</dd></div>
           <div><dt>Mythras</dt><dd class="mono">{{ s.mythras or '—' }}</dd></div>
           <div><dt>Minecraft</dt><dd class="mono">{{ s.minecraft or '—' }}{% if s.software %} · {{ s.software }}{% endif %}</dd></div>
           <div><dt>{{ _("Last seen") }}</dt><dd><time class="js-time" data-ms="{{ s.lastSeen }}" data-mode="ago" datetime="{{ s.lastSeen|ms_iso }}">{{ s.lastSeen|ms_date }}</time></dd></div>

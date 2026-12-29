@@ -591,6 +591,46 @@ def format_ago(value):
     return t("just now")
 
 
+def metric(value):
+    """A server metric from the license server, or None when unknown (-1, missing, not a number)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        return None
+    return value
+
+
+@app.template_filter("uptime")
+def format_uptime(seconds):
+    """Seconds -> the largest two units: "3d 4h", "5h 12m", "8m"; "—" when unknown."""
+    seconds = metric(seconds)
+    if seconds is None:
+        return "—"
+    seconds = int(seconds)
+    if seconds < 60:
+        return "<1m"
+    units = ((86400, "d"), (3600, "h"), (60, "m"))
+    i = next(i for i, (size, _u) in enumerate(units) if seconds >= size)
+    big, unit = units[i]
+    text = f"{seconds // big}{unit}"
+    if i + 1 < len(units):
+        small, unit2 = units[i + 1]
+        rest = (seconds % big) // small
+        if rest:
+            text += f" {rest}{unit2}"
+    return text
+
+
+@app.template_filter("mspt_level")
+def mspt_level(value):
+    """Colour of the MSPT value: under 40 ms fine, 40-50 tight, 50+ the server can't keep 20 TPS."""
+    value = metric(value)
+    if value is None:
+        return ""
+    return "is-ok" if value < 40 else "is-warn" if value < 50 else "is-bad"
+
+
+app.jinja_env.globals["metric"] = metric
+
+
 @app.template_filter("plan_name")
 def plan_name(plan):
     return TIERS.get(plan, {}).get("name") or ADDONS.get(plan, {}).get("name") or str(plan or "").title()

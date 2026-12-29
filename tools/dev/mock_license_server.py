@@ -125,6 +125,10 @@ def seed_panel():
                               "maxPlayers": 100 if players < 100 else 500, "tps": 19.8 if online else -1,
                               "mythras": "1.16.0", "minecraft": "1.21.4", "software": "Paper",
                               "lastSeen": t0 - (5_000 if online else 3 * 3_600_000)})
+        if name == "Survival":   # API 1.15: resource metrics (older plugins leave them out or send -1)
+            panel_servers[-1].update(mspt=12.345, ramUsed=2048, ramMax=4096, uptime=3 * 86400 + 4 * 3600 + 59, checks=42)
+        elif name == "Network-1":
+            panel_servers[-1].update(mspt=-1, ramUsed=-1, ramMax=-1, uptime=-1, checks=-1)
         for i in range(160):
             pl, uuid = rnd.choice(PLAYERS)
             kind = rnd.choices(["alert", "punish", "replay"], [0.8, 0.12, 0.08])[0]

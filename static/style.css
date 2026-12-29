@@ -753,6 +753,14 @@ input:user-invalid { border-color: var(--red); }
 .server-meta { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s4); margin: 0; }
 .server-meta dt { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
 .server-meta dd { margin: 0; font-size: .92rem; }
+/* MSPT colour: under 40 ms fine, 40-50 tight, 50+ below 20 TPS. Amber #fbbf24 on black is 12:1. */
+.server-meta dd.is-ok { color: var(--green-text); }
+.server-meta dd.is-warn { color: #fbbf24; }
+.server-meta dd.is-bad { color: var(--red-text); }
+.ram-bar { margin-top: var(--s1); }
+.ram-bar .bar-fill { background: var(--green); }
+.ram-bar .bar-fill.is-warn { background: #fbbf24; }
+.ram-bar .bar-fill.is-bad { background: var(--red); }
 
 .chart { margin: 0 0 var(--s6); }
 .chart figcaption { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s3); }
