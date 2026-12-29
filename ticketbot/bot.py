@@ -211,13 +211,14 @@ async def open_ticket(interaction, kind, answers):
                 (kind, str(member.id), member.display_name, json.dumps(answers), now_iso())).lastrowid
 
         roles = kind_roles(guild, kind)
+        # only permissions the bot has itself (invite link): Discord refuses to grant others in an overwrite, and
+        # never lets a bot without Administrator grant "Manage permissions". Reactions and emojis come from @everyone.
         talk = dict(view_channel=True, send_messages=True, read_message_history=True, attach_files=True,
-                    embed_links=True, add_reactions=True, use_external_emojis=True)
+                    embed_links=True)
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(view_channel=False),
             member: discord.PermissionOverwrite(**talk),
-            guild.me: discord.PermissionOverwrite(**talk, manage_channels=True, manage_permissions=True,
-                                                  manage_messages=True),
+            guild.me: discord.PermissionOverwrite(**talk, manage_messages=True),
         }
         for role in roles:
             overwrites[role] = discord.PermissionOverwrite(**talk, manage_messages=True)
@@ -228,9 +229,13 @@ async def open_ticket(interaction, kind, answers):
                 f"{info['prefix']}-{number:04d}-{slug}", category=category, overwrites=overwrites,
                 topic=f"Ticket #{number} · {info['label']} · opened by {member} ({member.id})",
                 reason=f"Ticket #{number} opened by {member}")
-        except discord.HTTPException:
+        except discord.HTTPException as err:
             with db() as con:
                 con.execute("DELETE FROM tickets WHERE id = ?", (number,))
+            if isinstance(err, discord.Forbidden):
+                log.error("no permission to create the ticket channel in %r: give the bot the role that may "
+                          "manage channels there (🤖 Bots), with View, Send, Manage channels and Manage permissions "
+                          "on the category", category.name)
             raise
         with db() as con:
             con.execute("UPDATE tickets SET status = 'open', channel_id = ? WHERE id = ?", (str(channel.id), number))
