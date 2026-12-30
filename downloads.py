@@ -9,6 +9,7 @@ active license. A new version is published by uploading it from the admin panel
 """
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -36,27 +37,52 @@ def folder(product="plugin", create=True):
     return path
 
 
-def _plugin_meta(path, product="plugin"):
-    """Name and version from plugin.yml / paper-plugin.yml (proxy: velocity-plugin.json / bungee.yml) inside the jar."""
+MAX_INNER = 50 * 1024 * 1024   # a nested jar bigger than this is not opened
+
+
+def _read_meta(jar, entries):
+    """Name and version from the first descriptor files found in an open ZipFile."""
     meta = {"name": None, "version": None}
+    names = set(jar.namelist())
+    for entry in entries:
+        if entry not in names:
+            continue
+        text = jar.read(entry).decode("utf-8", "replace")
+        if entry.endswith(".json"):
+            try:
+                data = json.loads(text)
+            except ValueError:
+                continue
+            meta["name"] = meta["name"] or (str(data.get("name") or data.get("id") or "") or None)
+            meta["version"] = meta["version"] or (str(data.get("version") or "") or None)
+            continue
+        for key in ("name", "version"):
+            m = re.search(rf"^{key}:\s*['\"]?([^'\"\r\n#]+)", text, re.M)
+            if m and not meta[key]:
+                meta[key] = m.group(1).strip()
+    return meta
+
+
+def _plugin_meta(path, product="plugin"):
+    """Name and version from plugin.yml / paper-plugin.yml (proxy: velocity-plugin.json / bungee.yml) inside the jar.
+
+    Mythras 1.32+ ships as MythrasLoader with the real plugin nested in core/*.jar: then the
+    nested plugin's name and version are the ones shown (the loader's own version is not the release)."""
+    meta = {"name": None, "version": None}
+    entries = PRODUCTS[product][1]
     try:
         with zipfile.ZipFile(path) as jar:
-            for entry in PRODUCTS[product][1]:
-                if entry not in jar.namelist():
+            meta = _read_meta(jar, entries)
+            for info in sorted(jar.infolist(), key=lambda i: i.filename):
+                if not (info.filename.startswith("core/") and info.filename.endswith(".jar")) or info.file_size > MAX_INNER:
                     continue
-                text = jar.read(entry).decode("utf-8", "replace")
-                if entry.endswith(".json"):
-                    try:
-                        data = json.loads(text)
-                    except ValueError:
-                        continue
-                    meta["name"] = meta["name"] or (str(data.get("name") or data.get("id") or "") or None)
-                    meta["version"] = meta["version"] or (str(data.get("version") or "") or None)
+                try:
+                    with zipfile.ZipFile(io.BytesIO(jar.read(info))) as inner:
+                        core = _read_meta(inner, entries)
+                except (zipfile.BadZipFile, OSError):
                     continue
-                for key in ("name", "version"):
-                    m = re.search(rf"^{key}:\s*['\"]?([^'\"\r\n#]+)", text, re.M)
-                    if m and not meta[key]:
-                        meta[key] = m.group(1).strip()
+                if core["version"]:
+                    return {"name": core["name"] or meta["name"], "version": core["version"]}
     except (zipfile.BadZipFile, OSError):
         pass
     return meta

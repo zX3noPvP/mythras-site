@@ -166,5 +166,17 @@ downloads.MAX_UPLOAD = old
 r = client(OWNER).post("/dashboard/claim", data={"csrf_token": "tok", "key": "A" * 70000})
 check("other routes keep the 64 KB limit", r.status_code == 413)
 
+# Mythras 1.32+: MythrasLoader jar with the real plugin in core/free.jar -> the nested version is the release
+import downloads as dl
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w") as z:
+    z.writestr("plugin.yml", "name: MythrasLoader\nversion: 1.3.1\nmain: com.mythras.loader.MythrasLoader\n")
+    z.writestr("core/free.jar", make_jar("Mythras", "1.32.6"))
+p = os.path.join(tempfile.mkdtemp(), "loader.jar")
+open(p, "wb").write(buf.getvalue())
+check("loader jar: version from core/*.jar (1.32.6), not the loader's 1.3.1", dl._plugin_meta(p) == {"name": "Mythras", "version": "1.32.6"})
+open(p, "wb").write(make_jar("Mythras", "1.31.0"))
+check("plain jar still read from its own plugin.yml", dl._plugin_meta(p) == {"name": "Mythras", "version": "1.31.0"})
+
 print(f"\n{len(fails)} failed" if fails else "\nALL PASSED")
 srv.shutdown()
